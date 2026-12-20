@@ -1,0 +1,13 @@
+diff --git a/src/ApolloUsageHeartbeat.m b/src/ApolloUsageHeartbeat.m
+index ecc8bfc..24c740e 100644
+--- a/src/ApolloUsageHeartbeat.m
++++ b/src/ApolloUsageHeartbeat.m
+@@ -276,7 +276,7 @@ void ApolloSetUsageHeartbeatDisabled(BOOL disabled) {
+ }
+ 
+ void ApolloSendUsageHeartbeatIfNeeded(void) {
+-#if APOLLO_SIM_BUILD
++#if 1 // ss-tweaks: usage telemetry (beat.apolloreborn.app) is never sent
+     // Never send from simulator dev builds. They are frequently wiped/reinstalled
+     // during local iteration and should not be included in release telemetry.
+     return;

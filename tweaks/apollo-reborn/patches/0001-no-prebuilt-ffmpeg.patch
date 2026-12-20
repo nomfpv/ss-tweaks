@@ -1,0 +1,45 @@
+diff --git a/Makefile b/Makefile
+index 5a955a6..ca9ee40 100644
+--- a/Makefile
++++ b/Makefile
+@@ -632,7 +632,8 @@ ifeq ($(APOLLO_COMMENT_DEBUG),1)
+ ApolloReborn_FILES += $(SRC_DIR)/ApolloCommentDebug.xm
+ endif
+ else
+-ApolloReborn_OBJ_FILES = $(shell find $(FFMPEG_KIT_DIR) -name '*.a')
++# ss-tweaks: the checked-in prebuilt FFmpegKit static libraries are not linked (no unreviewable binary blobs).
++ApolloReborn_CFLAGS += -DAPOLLO_NO_FFMPEG=1
+ 
+ SUBPROJECTS += $(FLEXING_DIR)/libflex
+ # Standalone dylib for Apollo's "Open in Apollo" Action extension. Built as a
+diff --git a/src/ApolloMedia.xm b/src/ApolloMedia.xm
+index 69abff4..57e94c2 100644
+--- a/src/ApolloMedia.xm
++++ b/src/ApolloMedia.xm
+@@ -28,7 +28,7 @@
+ // FFmpegKit's static libs are device-arm64 only, so simulator/dev builds
+ // (APOLLO_SIM_BUILD, see Makefile + scripts/run-in-sim.sh) compile without it.
+ // The v.redd.it CMAF/MPEG-TS audio fix below is stubbed to %orig in that mode.
+-#if !APOLLO_SIM_BUILD
++#if !APOLLO_SIM_BUILD && !APOLLO_NO_FFMPEG
+ #import "ffmpeg-kit/ffmpeg-kit/include/MediaInformationSession.h"
+ #import "ffmpeg-kit/ffmpeg-kit/include/MediaInformation.h"
+ #import "ffmpeg-kit/ffmpeg-kit/include/FFmpegKit.h"
+@@ -1016,7 +1016,7 @@ static void ApolloShareMediaRemoveStaleDownloadCopies(id manager, NSURLSessionTa
+     ApolloShareMediaRemoveStaleDownloadCopies(self, downloadTask);
+ 
+     NSURL *originalURL = downloadTask.originalRequest.URL;
+-#if !APOLLO_SIM_BUILD
++#if !APOLLO_SIM_BUILD && !APOLLO_NO_FFMPEG
+     // Only the FFmpeg remux paths use these; the simulator build stubs them out.
+     NSString *path = fileUrl.absoluteString;
+     NSString *fixedPath = [path stringByAppendingString:@".fixed"];
+@@ -1030,7 +1030,7 @@ static void ApolloShareMediaRemoveStaleDownloadCopies(id manager, NSURLSessionTa
+         return;
+     }
+ 
+-#if APOLLO_SIM_BUILD
++#if APOLLO_SIM_BUILD || APOLLO_NO_FFMPEG
+     // Simulator/dev build: FFmpegKit is unavailable, so skip the audio container
+     // remux and let Apollo download the stream unmodified. Affected v.redd.it
+     // audio won't play correctly here — test that path on a device build.

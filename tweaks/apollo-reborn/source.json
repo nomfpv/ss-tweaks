@@ -1,0 +1,10 @@
+{
+  "id": "apollo-reborn",
+  "upstream": "https://github.com/Apollo-Reborn/Apollo-Reborn",
+  "commit": "caa8fc74ac40071ca90191d6863e4a072842281e",
+  "version": "4.2.1",
+  "build_revision": 1,
+  "runner": "macos-15",
+  "license": "GPL-3.0",
+  "notes": "Rootless arm64 package of the Apollo Reborn tweak (Apollo 1.15.11). Differs from the upstream release: the checked-in prebuilt FFmpegKit libraries are not linked (patch 0001: the v.redd.it audio container fix is off) and the daily usage beacon is never sent (patch 0002)."
+}
