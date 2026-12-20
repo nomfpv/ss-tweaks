@@ -1,0 +1,10 @@
+{
+  "id": "youtube-ytkace",
+  "upstream": "https://github.com/itzzace/ytkace",
+  "commit": "db24cfd9b0786fda69bee848170a029f3a28f0cc",
+  "version": "1.2.2",
+  "build_revision": 1,
+  "runner": "ubuntu-24.04",
+  "license": "MIT",
+  "notes": "Rootless package. The prebuilt FFmpeg static libraries checked into Vendor/FFmpeg are not used: build.sh rebuilds FFmpeg 8.1.2 from the official tarball (pinned SHA-256) with the upstream Scripts/build-ffmpeg.sh and links that."
+}
