@@ -1,0 +1,19 @@
+diff --git a/Scripts/build-ffmpeg.sh b/Scripts/build-ffmpeg.sh
+index 86f7d7c..77c3b7c 100644
+--- a/Scripts/build-ffmpeg.sh
++++ b/Scripts/build-ffmpeg.sh
+@@ -43,10 +43,10 @@ build_arch() {
+         --sysroot="$SDK" \
+         --cc="$TOOLCHAIN/clang" \
+         --cxx="$TOOLCHAIN/clang++" \
+-        --ar="$TOOLCHAIN/ar" \
+-        --ranlib="$TOOLCHAIN/ranlib" \
+-        --nm="$TOOLCHAIN/nm" \
+-        --strip="$TOOLCHAIN/strip" \
++        --ar="${TC_UTILS:-$TOOLCHAIN}/ar" \
++        --ranlib="${TC_UTILS:-$TOOLCHAIN}/ranlib" \
++        --nm="${TC_UTILS:-$TOOLCHAIN}/nm" \
++        --strip="${TC_UTILS:-$TOOLCHAIN}/strip" \
+         --extra-cflags="-target $target -miphoneos-version-min=$MINOS -fPIC -fvisibility=hidden" \
+         --extra-cxxflags="-target $target -miphoneos-version-min=$MINOS -fPIC -fvisibility=hidden" \
+         --extra-ldflags="-target $target -miphoneos-version-min=$MINOS" \

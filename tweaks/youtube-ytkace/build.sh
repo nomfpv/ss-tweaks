@@ -12,6 +12,15 @@ mkdir -p .build/ffmpeg
 curl -fsSL -o ".build/ffmpeg/ffmpeg-$FFMPEG_VERSION.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
 echo "$FFMPEG_SHA256  .build/ffmpeg/ffmpeg-$FFMPEG_VERSION.tar.xz" | sha256sum -c -
 rm -f Vendor/FFmpeg/lib/*.a
+# The toolchain's ar/ranlib/nm/strip wrappers look for aarch64-apple-darwin14-* tools that are not installed: use the llvm tools.
+TC="$THEOS/toolchain/linux/iphone/bin"
+export TC_UTILS="$SRC/.build/tc"
+mkdir -p "$TC_UTILS"
+ln -sf "$TC/llvm-ar" "$TC_UTILS/ar"
+ln -sf "$TC/llvm-ar" "$TC_UTILS/ranlib"
+for t in nm strip; do
+  if [ -x "$TC/llvm-$t" ]; then ln -sf "$TC/llvm-$t" "$TC_UTILS/$t"; else ln -sf "$(command -v llvm-$t || command -v $t)" "$TC_UTILS/$t"; fi
+done
 if ! FFMPEG_VERSION="$FFMPEG_VERSION" THEOS="$THEOS" SDK="$THEOS/sdks/iPhoneOS16.5.sdk" bash Scripts/build-ffmpeg.sh; then
   echo "---- FFmpeg configure log (tail) ----"
   tail -60 .build/ffmpeg/build-arm64/ffbuild/config.log || true
