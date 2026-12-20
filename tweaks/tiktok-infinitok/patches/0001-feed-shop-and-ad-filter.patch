@@ -1,0 +1,290 @@
+diff --git a/BHIManager.h b/BHIManager.h
+index 65a9dd4..7f963fa 100644
+--- a/BHIManager.h
++++ b/BHIManager.h
+@@ -14,6 +14,8 @@ typedef NS_ENUM(NSInteger, InfinitokGhostFeature) {
+ 
+ @interface BHIManager: NSObject
+ + (BOOL)hideAds;
+++ (BOOL)hideShopVideos;
+++ (BOOL)replaceShopWithFriends;
+ + (BOOL)downloadButton;
+ + (BOOL)shareSheet;
+ + (BOOL)removeWatermark;
+diff --git a/BHIManager.m b/BHIManager.m
+index c267e6e..900fc3b 100644
+--- a/BHIManager.m
++++ b/BHIManager.m
+@@ -34,6 +34,12 @@ static NSUserDefaults *GhostDefaults(void) {
+ + (BOOL)hideAds {
+     return [[NSUserDefaults standardUserDefaults] boolForKey:@"hide_ads"];
+ }
+++ (BOOL)hideShopVideos {
++    return [[NSUserDefaults standardUserDefaults] boolForKey:@"hide_shop_videos"];
++}
+++ (BOOL)replaceShopWithFriends {
++    return [[NSUserDefaults standardUserDefaults] boolForKey:@"replace_shop_with_friends"];
++}
+ + (BOOL)downloadButton {
+      return [[NSUserDefaults standardUserDefaults] boolForKey:@"download_button"];
+ }
+diff --git a/Localization.m b/Localization.m
+index 29320c8..d15e7d1 100644
+--- a/Localization.m
++++ b/Localization.m
+@@ -390,6 +390,10 @@ static NSDictionary<NSString *, NSDictionary<NSString *, NSString *> *> *Infinit
+                 @"extra.pick_accent_color.detail": @"Opens the system color picker",
+                 @"settings.hide_ads.title": @"Hide Ads",
+                 @"settings.hide_ads.detail": @"Hide all ads from the app",
++                @"settings.hide_shop_videos.title": @"Hide Shop Videos",
++                @"settings.hide_shop_videos.detail": @"Remove videos that sell products (and feed ads) from the For You feed. Counts are in the debug log",
++                @"settings.replace_shop_with_friends.title": @"Replace Shop with Friends",
++                @"settings.replace_shop_with_friends.detail": @"Show the Friends tab instead of Shop. Restart TikTok after changing this",
+                 @"settings.download_button.title": @"Download Button",
+                 @"settings.download_button.detail": @"Enable download button for videos",
+                 @"settings.share_sheet.title": @"Share Sheet",
+diff --git a/Settings/ViewController.m b/Settings/ViewController.m
+index 3023cd0..701f69c 100644
+--- a/Settings/ViewController.m
++++ b/Settings/ViewController.m
+@@ -84,6 +84,22 @@ static NSArray<InfinitokSettingsSection *> *InfinitokBuildSettingsSections(void)
+             row.detailKey = @"settings.hide_ads.detail";
+             [rows addObject:row];
+         }
++        {
++            InfinitokSettingsRow *row = [InfinitokSettingsRow new];
++            row.type = InfinitokSettingsRowTypeSwitch;
++            row.defaultsKey = @"hide_shop_videos";
++            row.titleKey = @"settings.hide_shop_videos.title";
++            row.detailKey = @"settings.hide_shop_videos.detail";
++            [rows addObject:row];
++        }
++        {
++            InfinitokSettingsRow *row = [InfinitokSettingsRow new];
++            row.type = InfinitokSettingsRowTypeSwitch;
++            row.defaultsKey = @"replace_shop_with_friends";
++            row.titleKey = @"settings.replace_shop_with_friends.title";
++            row.detailKey = @"settings.replace_shop_with_friends.detail";
++            [rows addObject:row];
++        }
+         {
+             InfinitokSettingsRow *row = [InfinitokSettingsRow new];
+             row.type = InfinitokSettingsRowTypeSwitch;
+diff --git a/TikTokHeaders.h b/TikTokHeaders.h
+index 50f644f..c2b0e83 100644
+--- a/TikTokHeaders.h
++++ b/TikTokHeaders.h
+@@ -159,6 +159,8 @@
+ @property (nonatomic, strong, readwrite) AWEUserModel *author;
+ @property (nonatomic, assign, readwrite) BOOL isUserRecommendBigCard;
+ @property (nonatomic, assign, readwrite) NSInteger aigcLabelType;
++- (id)productData;              // set on Shop / product videos
++- (BOOL)hasProductsOfVSA;
+ + (id)liveStreamURLJSONTransformer;
+ + (id)relatedLiveJSONTransformer;
+ + (id)rawModelFromLiveRoomModel:(id)arg1;
+@@ -166,6 +168,10 @@
+ - (void)live_callInitWithDictyCategoryMethod:(id)arg1;
+ @end
+ 
++@interface AWEAwemeResponseModel : NSObject
++@property (nonatomic, copy) NSArray *awemeList;
++@end
++
+ @interface AWEUserWorkCollectionViewCell: UICollectionView
+ @property (nonatomic, strong, readwrite) AWEAwemeModel *model;
+ - (NSString *)formattedNumber:(NSInteger)number;
+diff --git a/Tweak.x b/Tweak.x
+index 9d14d88..f522e46 100644
+--- a/Tweak.x
++++ b/Tweak.x
+@@ -2209,6 +2209,153 @@ static BOOL InfinitokModelLooksLikeAd(id model) {
+ }
+ %end
+ 
++// For You feed filter. The feed arrives through AWEFeedPbResponseSerializer as an AWEAwemeResponseModel.
++// Dropping items here does not depend on whether an item's ad flags are already set when -init runs
++// (the AWEAwemeModel hook above only sees the freshly built model). Only the For You list is filtered:
++// profiles, search and DMs are untouched. A page that would end up empty is left as it is, because an
++// empty page can stop the feed from loading. Every selector is guarded by respondsToSelector:.
++static NSUInteger gInfinitokFeedAdsDropped = 0;
++static NSUInteger gInfinitokFeedShopDropped = 0;
++static NSUInteger gInfinitokFeedPages = 0;
++
++static BOOL InfinitokModelLooksLikeShop(id model) {
++    if (!model) {
++        return NO;
++    }
++    SEL productDataSel = NSSelectorFromString(@"productData");
++    if ([model respondsToSelector:productDataSel] && ((id (*)(id, SEL))objc_msgSend)(model, productDataSel) != nil) {
++        return YES;
++    }
++    SEL vsaSel = NSSelectorFromString(@"hasProductsOfVSA");
++    if ([model respondsToSelector:vsaSel]) {
++        NSMethodSignature *signature = [model methodSignatureForSelector:vsaSel];
++        if (signature && strcmp(signature.methodReturnType, @encode(BOOL)) == 0 &&
++            ((BOOL (*)(id, SEL))objc_msgSend)(model, vsaSel)) {
++            return YES;
++        }
++    }
++    return NO;
++}
++
++static void InfinitokFilterFeedResponse(id response) {
++    BOOL dropAds = [BHIManager hideAds], dropShop = [BHIManager hideShopVideos];
++    if (!dropAds && !dropShop) {
++        return;
++    }
++    if (![response respondsToSelector:@selector(awemeList)] || ![response respondsToSelector:@selector(setAwemeList:)]) {
++        return;
++    }
++    NSArray *list = [(AWEAwemeResponseModel *)response awemeList];
++    if (![list isKindOfClass:[NSArray class]] || list.count == 0) {
++        return;
++    }
++    Class awemeClass = %c(AWEAwemeModel);
++    NSMutableArray *kept = [NSMutableArray arrayWithCapacity:list.count];
++    NSUInteger ads = 0, shop = 0;
++    for (id item in list) {
++        if (awemeClass && [item isKindOfClass:awemeClass]) {
++            if (dropAds && InfinitokModelLooksLikeAd(item)) { ads++; continue; }
++            if (dropShop && InfinitokModelLooksLikeShop(item)) { shop++; continue; }
++        }
++        [kept addObject:item];
++    }
++    gInfinitokFeedPages++;
++    if (kept.count == 0) {
++        ITLog("feed", @"page %lu of %lu items would be empty (%lu ads, %lu shop), kept as is",
++              (unsigned long)gInfinitokFeedPages, (unsigned long)list.count, (unsigned long)ads, (unsigned long)shop);
++        return;
++    }
++    gInfinitokFeedAdsDropped += ads;
++    gInfinitokFeedShopDropped += shop;
++    ITLog("feed", @"page %lu of %lu items: dropped %lu ads, %lu shop (total since launch: %lu ads, %lu shop)",
++          (unsigned long)gInfinitokFeedPages, (unsigned long)list.count, (unsigned long)ads, (unsigned long)shop,
++          (unsigned long)gInfinitokFeedAdsDropped, (unsigned long)gInfinitokFeedShopDropped);
++    if (kept.count != list.count) {
++        [(AWEAwemeResponseModel *)response setAwemeList:kept];
++    }
++}
++
++%hook AWEFeedPbResponseSerializer
++- (id)responseModelFromJson:(id)json originType:(NSUInteger)originType error:(NSError **)error response:(id)response {
++    id model = %orig;
++    @try {
++        InfinitokFilterFeedResponse(model);
++    } @catch (NSException *exception) {
++        ITError("feed", @"feed filter failed: %@", exception);
++    }
++    return model;
++}
++%end
++
++// Shop -> Friends. Each bottom-bar slot is filled by a TTKTabBarItemBaseSelector subclass whose
++// decisionItemType returns the type of the item to show. With "Replace Shop with Friends" on, a slot that
++// resolves to the Mall (Shop) item gets the Friends item instead. Item types are read from the items
++// themselves, never hardcoded; if either cannot be read the stock answer is returned. Logic taken from
++// BHTTR (pisknk/BHTTR 61dfd3c), which verified the class names against TikTok 47.1.0. Read at launch.
++static NSInteger InfinitokTabItemType(NSString *className) {
++    Class cls = NSClassFromString(className);
++    if (![cls respondsToSelector:@selector(sharedInstance)]) {
++        return NSNotFound;
++    }
++    id item = ((id (*)(id, SEL))objc_msgSend)(cls, @selector(sharedInstance));
++    if (![item respondsToSelector:@selector(itemType)]) {
++        return NSNotFound;
++    }
++    return ((NSInteger (*)(id, SEL))objc_msgSend)(item, @selector(itemType));
++}
++
++static NSInteger InfinitokReplaceShopItemType(NSInteger type) {
++    static NSInteger mallType = NSNotFound, friendsType = NSNotFound;
++    static BOOL resolved = NO, resolving = NO;
++    if (![BHIManager replaceShopWithFriends]) {
++        return type;
++    }
++    if (!resolved) {
++        if (resolving) {
++            return type;
++        }
++        resolving = YES;
++        mallType = InfinitokTabItemType(@"TTKTabBarMallItem");
++        friendsType = InfinitokTabItemType(@"TTKTabBarFriendsItem");
++        resolving = NO;
++        resolved = YES;
++        ITLog("shoptab", @"resolved item types: mall=%ld friends=%ld", (long)mallType, (long)friendsType);
++    }
++    if (mallType != NSNotFound && friendsType != NSNotFound && type == mallType) {
++        static dispatch_once_t once;
++        dispatch_once(&once, ^{ ITLog("shoptab", @"replaced a Shop tab slot with Friends"); });
++        return friendsType;
++    }
++    return type;
++}
++
++%hook TTKTabBarItemBaseSelector
++- (NSInteger)decisionItemType {
++    return InfinitokReplaceShopItemType(%orig);
++}
++- (NSInteger)tryDecisionItemType {
++    return InfinitokReplaceShopItemType(%orig);
++}
++- (NSInteger)decisionItemTypeWhenNotInFCP {
++    return InfinitokReplaceShopItemType(%orig);
++}
++%end
++
++%hook TTKTabBarMallItem
++- (BOOL)enableSecondTabMallEntrance {
++    return [BHIManager replaceShopWithFriends] ? NO : %orig;
++}
++- (BOOL)canBeUsedWithTabIndex:(NSInteger)index {
++    return [BHIManager replaceShopWithFriends] ? NO : %orig;
++}
++%end
++
++%hook TTKTabBarFriendsItem
++- (BOOL)canBeUsedWithTabIndex:(NSInteger)index {
++    return [BHIManager replaceShopWithFriends] ? YES : %orig;
++}
++%end
++
+ // Ad hooks below were checked against MusicallyCore 48.1.0 (build 481032): each class and selector
+ // exists there with the BOOL/void signature used. Polarity is taken from the selector names; the
+ // fixed return value is NO ("do not show / do not insert"). Not yet observed running in the app.
+@@ -6409,6 +6556,11 @@ static void InfinitokLogAdHookAudit(void) {
+         {"TTKCommentADGuideViewComponent", "shouldShowAdCommmetGuide:", NO},
+         {"TTKCommentADGuideViewComponent", "shouldShowAdCommmetGuideAtIndexPath:tableView:", NO},
+         {"TTKCommerceInteractionMidRollLongVideoManager", "requestMidRollAd", NO},
++        {"AWEFeedPbResponseSerializer", "responseModelFromJson:originType:error:response:", NO},
++        {"AWEAwemeResponseModel", "awemeList", NO}, {"AWEAwemeResponseModel", "setAwemeList:", NO},
++        {"AWEAwemeModel", "productData", NO}, {"AWEAwemeModel", "hasProductsOfVSA", NO},
++        {"TTKTabBarItemBaseSelector", "decisionItemType", NO}, {"TTKTabBarMallItem", "canBeUsedWithTabIndex:", NO},
++        {"TTKTabBarFriendsItem", "canBeUsedWithTabIndex:", NO},
+         {"TTKPersonalAdsPopup", "canShow:context:", NO}, {"TTKPersonalAdsOptimizationPopup", "canShow:context:", NO},
+     };
+     for (size_t i = 0; i < sizeof(hooks) / sizeof(hooks[0]); i++) {
+@@ -6433,6 +6585,8 @@ static void InfinitokInstallPortFeatures(void) {
+ }
+ 
+ %ctor {
++    // "Hide Shop Videos" and "Replace Shop with Friends" are on until the user switches them off
++    [[NSUserDefaults standardUserDefaults] registerDefaults:@{@"hide_shop_videos": @YES, @"replace_shop_with_friends": @YES}];
+     InfinitokInstallLiquidGlassChromeLifecycle();
+     InfinitokInstallOfflineVideoDiagnostics();
+     jailbreakPaths = @[
+diff --git a/layout/Library/Application Support/Infinitok.bundle/en.lproj/Localizable.strings b/layout/Library/Application Support/Infinitok.bundle/en.lproj/Localizable.strings
+index 4a8df7e..479fb40 100644
+--- a/layout/Library/Application Support/Infinitok.bundle/en.lproj/Localizable.strings	
++++ b/layout/Library/Application Support/Infinitok.bundle/en.lproj/Localizable.strings	
+@@ -159,6 +159,10 @@
+ 
+ "settings.hide_ads.title" = "Hide Ads";
+ "settings.hide_ads.detail" = "Hide all ads from the app";
++"settings.hide_shop_videos.title" = "Hide Shop Videos";
++"settings.hide_shop_videos.detail" = "Remove videos that sell products (and feed ads) from the For You feed. Counts are in the debug log";
++"settings.replace_shop_with_friends.title" = "Replace Shop with Friends";
++"settings.replace_shop_with_friends.detail" = "Show the Friends tab instead of Shop. Restart TikTok after changing this";
+ "settings.download_button.title" = "Download Button";
+ "settings.download_button.detail" = "Enable download button for videos";
+ "settings.share_sheet.title" = "Share Sheet";

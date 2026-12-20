@@ -1,0 +1,10 @@
+{
+  "id": "tiktok-infinitok",
+  "upstream": "https://github.com/SideloadLabs/Infinitok-public",
+  "commit": "74d7286418c2ed826eb3df9242fb2c8b28519d31",
+  "version": "1.1.0",
+  "build_revision": 1,
+  "runner": "ubuntu-24.04",
+  "license": "GPL-3.0",
+  "notes": "Infinitok with patch 0001: For You feed filter that drops ads (5 ad flags) and Shop videos (productData / hasProductsOfVSA), switches 'Hide Shop Videos' and 'Replace Shop with Friends' (both default on), drop counts in the Infinitok log. Rootful .deb as upstream injects into its IPA, plus the plain Infinitok.dylib."
+}
