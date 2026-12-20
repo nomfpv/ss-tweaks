@@ -1,0 +1,10 @@
+{
+  "id": "x-neofreebird",
+  "upstream": "https://github.com/NeoFreeBird/app",
+  "commit": "af8776e07f101bf782a1f4974cbb0889ce4610bb",
+  "version": "7.5.0",
+  "build_revision": 1,
+  "runner": "macos-15",
+  "license": "GPL-3.0",
+  "notes": "Rootless release package (FINALPACKAGE=1). The patch pins the OpenSSL (3.5.10 tarball, SHA-256) and FFmpeg (commit of tag n8.1.2) sources that the upstream ffmpeg-kit build script fetched unpinned. Submodules are the ones recorded by the upstream commit."
+}
