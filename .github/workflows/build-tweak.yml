@@ -1,0 +1,67 @@
+name: build-tweak
+
+on:
+  workflow_dispatch:
+    inputs:
+      tweak:
+        description: "Tweak id (folder under tweaks/)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    runs-on: ubuntu-24.04
+    outputs:
+      runner: ${{ steps.read.outputs.runner }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - id: read
+        env:
+          TWEAK: ${{ inputs.tweak }}
+        run: |
+          [[ "$TWEAK" =~ ^[a-z0-9-]+$ ]] || { echo "bad tweak id"; exit 1; }
+          runner="$(jq -r .runner "tweaks/$TWEAK/source.json")"
+          [[ "$runner" == "ubuntu-24.04" || "$runner" == "macos-15" ]] || { echo "runner must be ubuntu-24.04 or macos-15"; exit 1; }
+          echo "runner=$runner" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: plan
+    runs-on: ${{ needs.plan.outputs.runner }}
+    permissions:
+      contents: write
+    env:
+      TWEAK: ${{ inputs.tweak }}
+      THEOS: ${{ github.workspace }}/../theos
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tools
+        run: |
+          if [ "$(uname -s)" = "Darwin" ]; then brew list jq >/dev/null 2>&1 || brew install jq; fi
+      - name: Source at the pinned commit
+        run: tools/fetch-source.sh "$TWEAK" "$RUNNER_TEMP/src"
+      - name: Theos (pinned)
+        run: tools/setup-theos.sh "$THEOS"
+      - name: Build
+        run: |
+          mkdir -p "$RUNNER_TEMP/out"
+          bash "tweaks/$TWEAK/build.sh" "$RUNNER_TEMP/src" "$RUNNER_TEMP/out"
+          ls -la "$RUNNER_TEMP/out"
+          test -n "$(ls -A "$RUNNER_TEMP/out")"
+      - name: Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          s="tweaks/$TWEAK/source.json"
+          version="$(jq -r .version "$s")"; rev="$(jq -r .build_revision "$s")"; commit="$(jq -r .commit "$s")"; upstream="$(jq -r .upstream "$s")"
+          tag="$TWEAK-v$version-r$rev-${commit:0:12}"
+          cd "$RUNNER_TEMP/out"
+          if command -v sha256sum >/dev/null; then sums="$(sha256sum *)"; else sums="$(shasum -a 256 *)"; fi
+          notes="Built from $upstream at $commit (build revision $rev) by this repository's workflow, run $GITHUB_RUN_ID.
+          Patches and audit: https://github.com/$GITHUB_REPOSITORY/tree/$GITHUB_SHA/tweaks/$TWEAK
+
+          SHA-256:
+          $sums"
+          gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "$tag" --notes "$notes" ./*
