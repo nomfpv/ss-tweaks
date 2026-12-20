@@ -1,0 +1,10 @@
+{
+  "id": "spotify-eevee",
+  "upstream": "https://github.com/SideloadLabs/EeveeSpotifyReincarnated",
+  "commit": "f733e46063398fd64e86e7e520cb51652aead8af",
+  "version": "7.5.1",
+  "build_revision": 1,
+  "runner": "macos-15",
+  "license": "GPL-3.0",
+  "notes": "EeveeSpotify 7.5.1 (Spotify 9.2.2) rootless arm64 package: Swift/Orion tweak plus EeveeSwiftProtobuf.framework (apple/swift-protobuf 1.29.0 at d72aed98, compiled from source under a renamed module and bundled in the deb, so no separate SwiftProtobuf deb is needed)."
+}
