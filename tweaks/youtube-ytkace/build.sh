@@ -12,7 +12,12 @@ mkdir -p .build/ffmpeg
 curl -fsSL -o ".build/ffmpeg/ffmpeg-$FFMPEG_VERSION.tar.xz" "https://ffmpeg.org/releases/ffmpeg-$FFMPEG_VERSION.tar.xz"
 echo "$FFMPEG_SHA256  .build/ffmpeg/ffmpeg-$FFMPEG_VERSION.tar.xz" | sha256sum -c -
 rm -f Vendor/FFmpeg/lib/*.a
-FFMPEG_VERSION="$FFMPEG_VERSION" THEOS="$THEOS" SDK="$THEOS/sdks/iPhoneOS16.5.sdk" bash Scripts/build-ffmpeg.sh
+if ! FFMPEG_VERSION="$FFMPEG_VERSION" THEOS="$THEOS" SDK="$THEOS/sdks/iPhoneOS16.5.sdk" bash Scripts/build-ffmpeg.sh; then
+  echo "---- FFmpeg configure log (tail) ----"
+  tail -60 .build/ffmpeg/build-arm64/ffbuild/config.log || true
+  ls "$THEOS/toolchain/linux/iphone/bin" | head -50
+  exit 1
+fi
 for l in avformat avcodec avutil swscale; do test -s "Vendor/FFmpeg/lib/lib$l.a"; done
 
 # 2. Release build, rootless scheme (like the upstream rootless package).
